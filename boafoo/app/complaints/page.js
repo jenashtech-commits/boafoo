@@ -1,0 +1,13 @@
+'use client';
+import { useCallback,useEffect,useState } from 'react';
+import Link from 'next/link';
+import Shell from '@/components/Shell';
+import { supabase } from '@/lib/supabase';
+function ComplaintsView({user,profile}){
+ const [rows,setRows]=useState([]),[reply,setReply]=useState({}),[msg,setMsg]=useState('');
+ const load=useCallback(async()=>{let q=supabase.from('complaints').select('id,booking_id,customer_id,provider_id,complaint,provider_response,status,created_at').order('created_at',{ascending:false});if(profile.role==='handyman')q=q.eq('provider_id',user.id);if(profile.role==='customer')q=q.eq('customer_id',user.id);const {data,error}=await q;if(!error)setRows(data||[]);else setMsg(error.message);},[user.id,profile.role]);
+ useEffect(()=>{load();},[load]);
+ async function respond(id){const text=(reply[id]||'').trim();if(!text)return;const {error}=await supabase.from('complaints').update({provider_response:text}).eq('id',id);if(error)setMsg(error.message);else{setMsg('Response submitted.');load();}}
+ return <><div className="top"><Link href="/dashboard" className="mu">← Dashboard</Link><h2>Complaints</h2></div><p className="mu">Complaints relate to completed bookings. The original customer complaint cannot be edited by the provider.</p>{rows.length===0&&<div className="card mu">No complaints to display.</div>}{rows.map(r=><div className="card" key={r.id}><b>Booking #{r.booking_id.slice(0,8)}</b><span className="badge">{r.status}</span><div className="mu">{new Date(r.created_at).toLocaleString()}</div><p>{r.complaint}</p>{r.provider_response&&<div className="notice"><b>Provider response</b><p>{r.provider_response}</p></div>}{profile.role==='handyman'&&!r.provider_response&&<><label>Your response</label><textarea rows="3" value={reply[r.id]||''} onChange={e=>setReply(p=>({...p,[r.id]:e.target.value}))}/><button className="btn" onClick={()=>respond(r.id)}>Submit response</button></>}{profile.role==='customer'&&<div className="mu">Your submitted complaint is retained for administrator review.</div>}{profile.role==='admin'&&<><label>Resolution status</label><select value={r.status} onChange={async e=>{const {error}=await supabase.from('complaints').update({status:e.target.value}).eq('id',r.id);if(error)setMsg(error.message);else load();}}><option value="open">Open</option><option value="under_review">Under review</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></>}</div>)}{msg&&<div className="msg">{msg}</div>}</>;
+}
+export default function Complaints(){return <Shell>{p=><ComplaintsView {...p}/>}</Shell>}
